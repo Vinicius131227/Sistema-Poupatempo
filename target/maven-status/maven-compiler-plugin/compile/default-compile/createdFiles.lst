@@ -1,9 +1,14 @@
 database\GuicheDao.class
 model\Senha.class
+controller\SenhaServlet.class
+controller\GuicheServlet.class
 dto\SenhaDTO.class
+controller\PainelServlet.class
 model\Servico.class
-database\ConnectionFactory.class
 database\SenhaDao.class
-database\ServicoDao.class
 model\Guiche.class
 dto\PainelDTO.class
+controller\ServicoServlet.class
+service\AtendimentoService.class
+database\ConnectionFactory.class
+database\ServicoDao.class
