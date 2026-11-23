@@ -10,5 +10,6 @@ model\Guiche.class
 dto\PainelDTO.class
 controller\ServicoServlet.class
 service\AtendimentoService.class
+TesteBackEnd.class
 database\ConnectionFactory.class
 database\ServicoDao.class

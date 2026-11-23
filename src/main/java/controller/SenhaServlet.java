@@ -2,14 +2,14 @@ package controller;
 
 import com.google.gson.Gson;
 import dto.SenhaDTO;
-import jakarta.servlet.ServletException;
-import jakarta.servlet.annotation.WebServlet;
-import jakarta.servlet.http.HttpServlet;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
+import javax.servlet.ServletException;
+import javax.servlet.annotation.WebServlet;
+import javax.servlet.http.HttpServlet;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
 import service.AtendimentoService;
 
 @WebServlet("/api/senhas")
@@ -39,7 +39,8 @@ public class SenhaServlet extends HttpServlet {
                     Map<String, String> aviso = new HashMap<>();
                     aviso.put("mensagem", "Não há senhas aguardando na fila deste guichê.");
                     resp.getWriter().write(gson.toJson(aviso));
-                } else {
+                }
+                else {
                     resp.getWriter().write(gson.toJson(chamada));
                 }
 
@@ -68,7 +69,7 @@ public class SenhaServlet extends HttpServlet {
                 ok.put("status", "ok");
                 resp.getWriter().write(gson.toJson(ok));
 
-            } 
+            }
             else if ("ausente".equals(acao)) {
                 int senhaId = Integer.parseInt(req.getParameter("senhaId"));
                 int guicheId = Integer.parseInt(req.getParameter("guicheId"));
