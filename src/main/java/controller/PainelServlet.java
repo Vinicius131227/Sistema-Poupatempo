@@ -12,6 +12,7 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import service.AtendimentoService;
 
+// Mapeia a rota /api/painel usada pelo painel público em polling periódico
 @WebServlet("/api/painel")
 public class PainelServlet extends HttpServlet {
 
@@ -25,6 +26,7 @@ public class PainelServlet extends HttpServlet {
         resp.setContentType("application/json; charset=UTF-8");
 
         try {
+            // Busca senha chamada mais recente e histórico das últimas chamadas via service
             PainelDTO painel = service.obterPainel();
             resp.getWriter().write(gson.toJson(painel));
         } catch (Exception e) {

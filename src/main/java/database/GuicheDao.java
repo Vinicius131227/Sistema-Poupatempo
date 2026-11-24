@@ -9,12 +9,14 @@ import java.util.List;
 import model.Guiche;
 import model.Servico;
 
+// DAO responsável pelas operações SQL na tabela 'guiche' e vínculo com 'guiche_servico'
 public class GuicheDao {
 
     public List<Guiche> listarTodos() throws SQLException {
         List<Guiche> guiches = new ArrayList<>();
         String sql = "SELECT id, numero, ocupado, contador_prioridade_consecutiva FROM guiche ORDER BY numero";
 
+        // try-with-resources fecha automaticamente Connection, PreparedStatement e ResultSet
         try (Connection conn = ConnectionFactory.getConnection();
              PreparedStatement stmt = conn.prepareStatement(sql);
              ResultSet rs = stmt.executeQuery()) {
@@ -25,6 +27,7 @@ public class GuicheDao {
                 g.setNumero(rs.getInt("numero"));
                 g.setOcupado(rs.getBoolean("ocupado"));
                 g.setContadorPrioridadeConsecutiva(rs.getInt("contador_prioridade_consecutiva"));
+                // Reaproveita a mesma conexão para carregar os serviços atendidos pelo guichê
                 g.setServicos(listarServicosDoGuiche(conn, g.getId()));
                 guiches.add(g);
             }
@@ -38,6 +41,7 @@ public class GuicheDao {
         try (Connection conn = ConnectionFactory.getConnection();
              PreparedStatement stmt = conn.prepareStatement(sql)) {
 
+            // Usa PreparedStatement (?) para evitar SQL Injection e passar o parâmetro com segurança
             stmt.setInt(1, id);
             try (ResultSet rs = stmt.executeQuery()) {
                 if (rs.next()) {
@@ -54,6 +58,7 @@ public class GuicheDao {
         return null;
     }
 
+    // Consulta N:N entre 'servico' e 'guiche' por meio da tabela associativa 'guiche_servico'
     private List<Servico> listarServicosDoGuiche(Connection conn, int guicheId) throws SQLException {
         List<Servico> servicos = new ArrayList<>();
         String sql = "SELECT s.id, s.nome, s.sigla, s.descricao " +
@@ -90,6 +95,7 @@ public class GuicheDao {
         }
     }
 
+    // Persiste quantas senhas prioritárias seguidas foram chamadas neste guichê (0, 1 ou 2)
     public void atualizarContadorPrioridade(int guicheId, int contador) throws SQLException {
         String sql = "UPDATE guiche SET contador_prioridade_consecutiva = ? WHERE id = ?";
 

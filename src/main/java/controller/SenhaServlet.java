@@ -14,6 +14,7 @@ import javax.servlet.http.HttpServletResponse;
 import service.AtendimentoService;
 import service.ReservaGuiche;
 
+// Controlador central das ações sobre senhas (emitir, chamar, rechamar, iniciar, finalizar, ausente)
 @WebServlet("/api/senhas")
 public class SenhaServlet extends HttpServlet {
 
@@ -29,6 +30,7 @@ public class SenhaServlet extends HttpServlet {
         String acao = req.getParameter("acao");
 
         try {
+            // Para ações operacionais do guichê, valida posse da reserva pela aba e sessão
             if ("chamar".equals(acao) || "rechamar".equals(acao)
                     || "iniciar".equals(acao) || "finalizar".equals(acao)
                     || "ausente".equals(acao)) {
@@ -40,6 +42,8 @@ public class SenhaServlet extends HttpServlet {
                     resp.getWriter().write("{\"erro\":\"Selecione o guichê novamente para continuar.\"}");
                     return;
                 }
+
+                // Garante que a senha informada ainda é a senha ativa do guichê
                 if (!"chamar".equals(acao)) {
                     int senhaId = Integer.parseInt(req.getParameter("senhaId"));
                     SenhaDTO senhaAtiva = senhaDao.buscarAtivaDoGuiche(guicheReservado);
@@ -51,12 +55,14 @@ public class SenhaServlet extends HttpServlet {
                 }
             }
 
+            // Emite nova senha (prioritária ou convencional) e devolve DTO com previsão da fila
             if ("emitir".equals(acao)) {
                 int servicoId = Integer.parseInt(req.getParameter("servicoId"));
                 boolean prioritaria = Boolean.parseBoolean(req.getParameter("prioritaria"));
                 SenhaDTO emitida = service.emitirSenha(servicoId, prioritaria);
                 resp.getWriter().write(gson.toJson(emitida));
 
+            // Seleciona e chama a próxima senha respeitando regra 2:1 e tempo de espera
             } else if ("chamar".equals(acao)) {
                 int guicheId = Integer.parseInt(req.getParameter("guicheId"));
                 SenhaDTO chamada = service.chamarProximaSenha(guicheId);
@@ -70,6 +76,7 @@ public class SenhaServlet extends HttpServlet {
                     resp.getWriter().write(gson.toJson(chamada));
                 }
 
+            // Incrementa rechamadas (até 2) e atualiza dt_chamada
             }
             else if ("rechamar".equals(acao)) {
                 int senhaId = Integer.parseInt(req.getParameter("senhaId"));
@@ -78,6 +85,7 @@ public class SenhaServlet extends HttpServlet {
                 ok.put("status", "ok");
                 resp.getWriter().write(gson.toJson(ok));
 
+            // Altera status para EM ATENDIMENTO e grava dt_inicio
             }
             else if ("iniciar".equals(acao)) {
                 int senhaId = Integer.parseInt(req.getParameter("senhaId"));
@@ -86,6 +94,7 @@ public class SenhaServlet extends HttpServlet {
                 ok.put("status", "ok");
                 resp.getWriter().write(gson.toJson(ok));
 
+            // Altera status para FINALIZADA e grava dt_termino
             }
             else if ("finalizar".equals(acao)) {
                 int senhaId = Integer.parseInt(req.getParameter("senhaId"));
@@ -95,6 +104,7 @@ public class SenhaServlet extends HttpServlet {
                 ok.put("status", "ok");
                 resp.getWriter().write(gson.toJson(ok));
 
+            // Altera status para AUSENTE e grava dt_termino
             }
             else if ("ausente".equals(acao)) {
                 int senhaId = Integer.parseInt(req.getParameter("senhaId"));

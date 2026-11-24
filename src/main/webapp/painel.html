@@ -28,14 +28,24 @@
                 {{ senhaAtual.servicoNome }} —
                 Atendimento {{ senhaAtual.prioritaria ? 'Prioritário' : 'Convencional' }}
             </p>
-            <p>Dirija-se ao guichê {{ senhaAtual.guicheNumero }}.</p>
+            <p>Dirija-se ao guichê {{ senhaAtual.guicheNumero }}. ({{ senhaAtual.status }})</p>
+            <p>
+                Horários — Emissão: {{ senhaAtual.dtEmissao || '--:--:--' }} |
+                Chamada: {{ senhaAtual.dtChamada || '--:--:--' }}
+                <span v-if="senhaAtual.dtInicio"> | Início: {{ senhaAtual.dtInicio }}</span>
+                <span v-if="senhaAtual.dtTermino"> | Término: {{ senhaAtual.dtTermino }}</span>
+            </p>
         </section>
         <p v-else-if="!erro">Aguardando a primeira chamada.</p>
 
         <h2>Últimas chamadas</h2>
         <ul v-if="ultimasChamadas.length">
             <li v-for="senha in ultimasChamadas" :key="senha.id">
-                {{ senha.codigo }} ({{ senha.prioritaria ? 'Prioritário' : 'Convencional' }}) — Guichê {{ senha.guicheNumero }}
+                {{ senha.codigo }} ({{ senha.prioritaria ? 'Prioritário' : 'Convencional' }}) —
+                Guichê {{ senha.guicheNumero }} —
+                {{ senha.status }} —
+                Chamada: {{ senha.dtChamada || '--:--:--' }}
+                <span v-if="senha.dtTermino"> | Término: {{ senha.dtTermino }}</span>
             </li>
         </ul>
         <p v-else-if="!erro">Nenhuma chamada anterior.</p>

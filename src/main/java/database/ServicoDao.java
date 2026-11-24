@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import model.Servico;
 
+// DAO responsável por consultar a tabela 'servico' no PostgreSQL
 public class ServicoDao {
 
     public List<Servico> listarTodos() throws SQLException {
@@ -19,6 +20,7 @@ public class ServicoDao {
              ResultSet rs = stmt.executeQuery()) {
 
             while (rs.next()) {
+                // Instancia o Model Servico com os dados recuperados do banco
                 Servico s = new Servico(
                     rs.getInt("id"),
                     rs.getString("nome"),

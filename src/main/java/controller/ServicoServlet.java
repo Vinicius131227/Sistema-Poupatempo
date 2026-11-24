@@ -13,6 +13,7 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import model.Servico;
 
+// Mapeia a rota /api/servicos para listar os serviços disponíveis ao totem
 @WebServlet("/api/servicos")
 public class ServicoServlet extends HttpServlet {
 
@@ -26,6 +27,7 @@ public class ServicoServlet extends HttpServlet {
         resp.setContentType("application/json; charset=UTF-8");
 
         try {
+            // Consulta todos os serviços no PostgreSQL via DAO e retorna em JSON
             List<Servico> servicos = servicoDao.listarTodos();
             resp.getWriter().write(gson.toJson(servicos));
         } catch (Exception e) {

@@ -12,6 +12,8 @@ public class SenhaDTO {
     private int pessoasFrente;
     private String dtEmissao;
     private String dtChamada;
+    private String dtInicio;
+    private String dtTermino;
     private long dtEmissaoEpochMs;
     private long tempoEsperaSegundos;
     private boolean prioridadePorTempo;
@@ -94,6 +96,22 @@ public class SenhaDTO {
 
     public void setDtChamada(String dtChamada) {
         this.dtChamada = dtChamada;
+    }
+
+    public String getDtInicio() {
+        return dtInicio;
+    }
+
+    public void setDtInicio(String dtInicio) {
+        this.dtInicio = dtInicio;
+    }
+
+    public String getDtTermino() {
+        return dtTermino;
+    }
+
+    public void setDtTermino(String dtTermino) {
+        this.dtTermino = dtTermino;
     }
 
     public long getDtEmissaoEpochMs() {

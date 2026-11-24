@@ -19,6 +19,7 @@ import model.Guiche;
 import service.AtendimentoService;
 import service.ReservaGuiche;
 
+// Mapeia a rota /api/guiches para reserva, liberação e consulta de guichês/filas
 @WebServlet("/api/guiches")
 public class GuicheServlet extends HttpServlet {
 
@@ -29,6 +30,7 @@ public class GuicheServlet extends HttpServlet {
 
     @Override
     protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+        // Garante leitura e escrita em UTF-8 e resposta em JSON
         req.setCharacterEncoding("UTF-8");
         resp.setCharacterEncoding("UTF-8");
         resp.setContentType("application/json; charset=UTF-8");
@@ -39,18 +41,21 @@ public class GuicheServlet extends HttpServlet {
         try {
             int guicheId = Integer.parseInt(req.getParameter("id"));
 
+            // Libera o guichê quando a aba fecha ou troca de posto
             if ("liberar".equals(acao)) {
                 ReservaGuiche.liberar(abaId, guicheId);
                 resp.getWriter().write("{\"liberado\":true}");
                 return;
             }
 
+            // Verifica se o guichê existe no banco antes de tentar reservar
             if (guicheDao.buscarPorId(guicheId) == null) {
                 resp.setStatus(404);
                 resp.getWriter().write("{\"erro\":\"Guichê não encontrado.\"}");
                 return;
             }
 
+            // Bloqueia com HTTP 409 se outra aba/sessão já estiver usando o guichê
             if (!ReservaGuiche.reservar(req.getSession(), abaId, guicheId)) {
                 resp.setStatus(409);
                 resp.getWriter().write("{\"erro\":\"Este guichê já está em uso em outra aba ou por outro atendente.\"}");
@@ -77,9 +82,11 @@ public class GuicheServlet extends HttpServlet {
             String idParam = req.getParameter("id");
             String abaId = req.getParameter("abaId");
 
+            // Quando 'id' é informado, retorna dados, senha ativa e fila ordenada do guichê
             if (idParam != null && !idParam.isEmpty()) {
                 int guicheId = Integer.parseInt(idParam);
 
+                // Valida se a reserva ainda pertence à aba que está consultando
                 if (abaId != null && !abaId.isEmpty()
                         && !ReservaGuiche.pertenceAAba(req.getSession(false), abaId, guicheId)) {
                     resp.setStatus(403);
@@ -98,6 +105,7 @@ public class GuicheServlet extends HttpServlet {
 
                 resp.getWriter().write(gson.toJson(dados));
             }
+            // Sem 'id', lista todos os guichês indicando quais estão em uso por outra aba
             else {
                 List<Guiche> guiches = guicheDao.listarTodos();
                 JsonArray listaJson = new JsonArray();
