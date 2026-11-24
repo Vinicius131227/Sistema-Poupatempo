@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>Painel | Sistema Poupatempo</title>
+    <link rel="stylesheet" href="estilo.css">
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+</head>
+<body>
+    <main id="app">
+        <h1>Painel de chamadas</h1>
+
+        <audio ref="avisoSonoro" src="aviso.wav" preload="auto"></audio>
+        <p>
+            <button type="button" @click="tocarAviso">
+                {{ somAtivo ? 'Testar som (Som ativado)' : 'Ativar e testar som' }}
+            </button>
+        </p>
+        <p v-if="somBloqueado" role="alert">
+            O navegador bloqueou o som automático. Clique no botão acima para liberar o áudio.
+        </p>
+
+        <section v-if="senhaAtual"
+                 class="chamada-atual"
+                 :class="{ 'nova-chamada': destacarChamada }">
+            <h2>Senha chamada: {{ senhaAtual.codigo }}</h2>
+            <p>
+                {{ senhaAtual.servicoNome }} —
+                Atendimento {{ senhaAtual.prioritaria ? 'Prioritário' : 'Convencional' }}
+            </p>
+            <p>Dirija-se ao guichê {{ senhaAtual.guicheNumero }}.</p>
+        </section>
+        <p v-else-if="!erro">Aguardando a primeira chamada.</p>
+
+        <h2>Últimas chamadas</h2>
+        <ul v-if="ultimasChamadas.length">
+            <li v-for="senha in ultimasChamadas" :key="senha.id">
+                {{ senha.codigo }} ({{ senha.prioritaria ? 'Prioritário' : 'Convencional' }}) — Guichê {{ senha.guicheNumero }}
+            </li>
+        </ul>
+        <p v-else-if="!erro">Nenhuma chamada anterior.</p>
+        <p v-if="erro" role="alert">{{ erro }}</p>
+    </main>
+
+    <script>
+        Vue.createApp({
+            data() {
+                return {
+                    senhaAtual: null,
+                    destacarChamada: false,
+                    ultimaChamadaVista: '',
+                    tempoDestaque: null,
+                    ultimasChamadas: [],
+                    somAtivo: false,
+                    somBloqueado: false,
+                    erro: '',
+                    consultando: false,
+                    temporizador: null
+                };
+            },
+            methods: {
+                tocarBipeFallback() {
+                    try {
+                        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                        if (!AudioCtx) return;
+                        const ctx = new AudioCtx();
+                        const osc = ctx.createOscillator();
+                        const gain = ctx.createGain();
+                        osc.type = 'sine';
+                        osc.frequency.setValueAtTime(880, ctx.currentTime);
+                        osc.frequency.setValueAtTime(660, ctx.currentTime + 0.18);
+                        gain.gain.setValueAtTime(0.25, ctx.currentTime);
+                        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
+                        osc.connect(gain);
+                        gain.connect(ctx.destination);
+                        osc.start();
+                        osc.stop(ctx.currentTime + 0.45);
+                        this.somAtivo = true;
+                        this.somBloqueado = false;
+                    } catch {
+                        this.somBloqueado = true;
+                    }
+                },
+                async tocarAviso() {
+                    const audio = this.$refs.avisoSonoro;
+                    if (audio) {
+                        audio.currentTime = 0;
+                        try {
+                            await audio.play();
+                            this.somAtivo = true;
+                            this.somBloqueado = false;
+                            return;
+                        } catch (err) {
+                            if (err && err.name === 'NotAllowedError') {
+                                this.somBloqueado = true;
+                                return;
+                            }
+                        }
+                    }
+                    this.tocarBipeFallback();
+                },
+                async carregarPainel() {
+                    if (this.consultando) {
+                        return;
+                    }
+                    this.consultando = true;
+                    try {
+                        const resposta = await fetch('api/painel', { cache: 'no-store' });
+                        if (!resposta.ok) {
+                            throw new Error('Falha na consulta do painel.');
+                        }
+                        const dados = await resposta.json();
+                        if (dados.senhaAtual) {
+                            const chamada = dados.senhaAtual.id + '-' + dados.senhaAtual.rechamadas + '-' + dados.senhaAtual.dtChamada;
+                            if (this.ultimaChamadaVista !== '' && chamada !== this.ultimaChamadaVista) {
+                                this.destacarChamada = true;
+                                this.tocarAviso();
+                                clearTimeout(this.tempoDestaque);
+                                this.tempoDestaque = setTimeout(() => {
+                                    this.destacarChamada = false;
+                                }, 3000);
+                            }
+                            this.ultimaChamadaVista = chamada;
+                        } else {
+                            this.ultimaChamadaVista = 'sem-chamada';
+                        }
+                        this.senhaAtual = dados.senhaAtual || null;
+                        this.ultimasChamadas = dados.ultimasChamadas;
+                        this.erro = '';
+                    } catch {
+                        this.erro = 'Não foi possível atualizar o painel. Tentando novamente…';
+                    } finally {
+                        this.consultando = false;
+                    }
+                }
+            },
+            mounted() {
+                this.carregarPainel();
+                this.temporizador = setInterval(() => this.carregarPainel(), 2000);
+            },
+            unmounted() {
+                clearInterval(this.temporizador);
+                clearTimeout(this.tempoDestaque);
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>

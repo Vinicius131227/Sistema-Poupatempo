@@ -1,6 +1,7 @@
 package controller;
 
 import com.google.gson.Gson;
+import database.SenhaDao;
 import dto.SenhaDTO;
 import java.io.IOException;
 import java.util.HashMap;
@@ -11,7 +12,6 @@ import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import service.AtendimentoService;
-import database.SenhaDao;
 import service.ReservaGuiche;
 
 @WebServlet("/api/senhas")
@@ -23,28 +23,26 @@ public class SenhaServlet extends HttpServlet {
 
     @Override
     protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
+        req.setCharacterEncoding("UTF-8");
+        resp.setCharacterEncoding("UTF-8");
         resp.setContentType("application/json; charset=UTF-8");
         String acao = req.getParameter("acao");
 
         try {
-            // As ações do atendente exigem uma reserva na sessão atual.
             if ("chamar".equals(acao) || "rechamar".equals(acao)
                     || "iniciar".equals(acao) || "finalizar".equals(acao)
                     || "ausente".equals(acao)) {
-
                 int guicheReservado = Integer.parseInt(req.getParameter("guicheId"));
+                String abaId = req.getParameter("abaId");
 
-                if (!ReservaGuiche.pertenceASessao(req.getSession(false), guicheReservado)) {
+                if (!ReservaGuiche.pertenceAAba(req.getSession(false), abaId, guicheReservado)) {
                     resp.setStatus(403);
                     resp.getWriter().write("{\"erro\":\"Selecione o guichê novamente para continuar.\"}");
                     return;
                 }
-
-                // Só a senha ativa do guichê reservado pode receber essas ações.
                 if (!"chamar".equals(acao)) {
                     int senhaId = Integer.parseInt(req.getParameter("senhaId"));
                     SenhaDTO senhaAtiva = senhaDao.buscarAtivaDoGuiche(guicheReservado);
-
                     if (senhaAtiva == null || senhaAtiva.getId() != senhaId) {
                         resp.setStatus(409);
                         resp.getWriter().write("{\"erro\":\"A senha deixou de estar ativa neste guichê.\"}");
@@ -52,14 +50,14 @@ public class SenhaServlet extends HttpServlet {
                     }
                 }
             }
+
             if ("emitir".equals(acao)) {
                 int servicoId = Integer.parseInt(req.getParameter("servicoId"));
                 boolean prioritaria = Boolean.parseBoolean(req.getParameter("prioritaria"));
                 SenhaDTO emitida = service.emitirSenha(servicoId, prioritaria);
                 resp.getWriter().write(gson.toJson(emitida));
 
-            }
-            else if ("chamar".equals(acao)) {
+            } else if ("chamar".equals(acao)) {
                 int guicheId = Integer.parseInt(req.getParameter("guicheId"));
                 SenhaDTO chamada = service.chamarProximaSenha(guicheId);
 
@@ -113,8 +111,7 @@ public class SenhaServlet extends HttpServlet {
                 erro.put("erro", "Ação inválida.");
                 resp.getWriter().write(gson.toJson(erro));
             }
-        }
-        catch (Exception e) {
+        } catch (Exception e) {
             resp.setStatus(400);
             Map<String, String> erro = new HashMap<>();
             erro.put("erro", e.getMessage());

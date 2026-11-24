@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>Atendente | Sistema Poupatempo</title>
+    <link rel="stylesheet" href="estilo.css">
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+</head>
+<body>
+    <main id="app">
+        <h1>Atendimento</h1>
+
+        <label for="guiche">Escolha um guichê</label>
+        <select id="guiche"
+                v-model="guicheId"
+                @change="reservarGuiche"
+                :disabled="ocupado">
+            <option disabled value="">Selecione um guichê</option>
+            <option v-for="guiche in guiches"
+                    :key="guiche.id"
+                    :value="guiche.id"
+                    :disabled="guiche.emUso && guiche.id !== guicheId">
+                Guichê {{ guiche.numero }}{{ (guiche.emUso && guiche.id !== guicheId) ? ' (Em uso)' : '' }}
+            </option>
+        </select>
+
+        <section v-if="dadosGuiche">
+            <p>
+                <button type="button"
+                        @click="executarAcao('chamar')"
+                        :disabled="ocupado || dadosGuiche.senhaAtiva || dadosGuiche.fila.length === 0">
+                    Chamar próxima senha
+                </button>
+            </p>
+
+            <div v-if="dadosGuiche.senhaAtiva">
+                <h2>
+                    Senha atual: {{ dadosGuiche.senhaAtiva.codigo }}
+                    ({{ dadosGuiche.senhaAtiva.prioritaria ? 'Prioritário' : 'Convencional' }})
+                </h2>
+                <p>Serviço: {{ dadosGuiche.senhaAtiva.servicoNome }}</p>
+                <p>Situação: {{ dadosGuiche.senhaAtiva.status }}</p>
+
+                <div v-if="dadosGuiche.senhaAtiva.status === 'CHAMADA'">
+                    <button type="button"
+                            @click="executarAcao('iniciar')"
+                            :disabled="ocupado">
+                        Iniciar atendimento
+                    </button>
+
+                    <button type="button"
+                            @click="executarAcao('rechamar')"
+                            :disabled="ocupado || dadosGuiche.senhaAtiva.rechamadas >= 2">
+                        Rechamar senha
+                    </button>
+
+                    <p>Rechamadas: {{ dadosGuiche.senhaAtiva.rechamadas }} de 2</p>
+
+                    <button type="button"
+                            @click="executarAcao('ausente')"
+                            :disabled="ocupado">
+                        Marcar ausência
+                    </button>
+                </div>
+
+                <button v-if="dadosGuiche.senhaAtiva.status === 'EM ATENDIMENTO'"
+                        type="button"
+                        @click="executarAcao('finalizar')"
+                        :disabled="ocupado">
+                    Finalizar atendimento
+                </button>
+            </div>
+
+            <h2>Fila de espera (ordem de chamada)</h2>
+            <p v-if="dadosGuiche.fila.length === 0">Nenhuma senha na fila.</p>
+            <ol v-else>
+                <li v-for="(senha, indice) in dadosGuiche.fila" :key="senha.id">
+                    <strong>{{ senha.codigo }}</strong> — {{ senha.servicoNome }}
+                    ({{ senha.prioritaria ? 'Prioritário' : 'Convencional' }})
+                    — aguardando há {{ formatarTempoEspera(senha) }}
+                    <span v-if="senha.prioridadePorTempo"> [Prioridade por tempo de espera]</span>
+                    <span v-else-if="indice === 0"> [Próxima]</span>
+                </li>
+            </ol>
+        </section>
+
+        <p v-if="aviso">{{ aviso }}</p>
+        <p v-if="erro" role="alert">{{ erro }}</p>
+    </main>
+
+    <script>
+        function obterIdAba() {
+            let id = sessionStorage.getItem('poupatempo_aba_id');
+            if (!id) {
+                id = (window.crypto && crypto.randomUUID)
+                    ? crypto.randomUUID()
+                    : 'aba-' + Date.now() + '-' + Math.random().toString(36).slice(2);
+                sessionStorage.setItem('poupatempo_aba_id', id);
+            }
+            return id;
+        }
+
+        Vue.createApp({
+            data() {
+                return {
+                    abaId: obterIdAba(),
+                    guiches: [],
+                    guicheId: '',
+                    dadosGuiche: null,
+                    ocupado: false,
+                    aviso: '',
+                    agoraMs: Date.now(),
+                    temporizadorFila: null,
+                    temporizadorRelogio: null,
+                    erro: ''
+                };
+            },
+            methods: {
+                formatarTempoEspera(senha) {
+                    let segundos = senha.tempoEsperaSegundos || 0;
+                    if (senha.dtEmissaoEpochMs) {
+                        segundos = Math.max(0, Math.floor((this.agoraMs - senha.dtEmissaoEpochMs) / 1000));
+                    }
+                    const min = Math.floor(segundos / 60);
+                    const seg = segundos % 60;
+                    if (min > 0) {
+                        return `${min} min ${String(seg).padStart(2, '0')} s`;
+                    }
+                    return `${seg} s`;
+                },
+                async atualizarListaGuiches() {
+                    try {
+                        const resposta = await fetch('api/guiches?abaId=' + encodeURIComponent(this.abaId), { cache: 'no-store' });
+                        if (resposta.ok) {
+                            this.guiches = await resposta.json();
+                        }
+                    } catch {
+                    }
+                },
+                async atualizarFilaAutomaticamente() {
+                    await this.atualizarListaGuiches();
+                    if (!this.guicheId || this.ocupado) {
+                        return;
+                    }
+                    const guicheConsultado = this.guicheId;
+                    try {
+                        const url = 'api/guiches?id=' + guicheConsultado + '&abaId=' + encodeURIComponent(this.abaId);
+                        const resposta = await fetch(url, { cache: 'no-store' });
+                        if (resposta.status === 403) {
+                            this.guicheId = '';
+                            this.dadosGuiche = null;
+                            this.erro = 'A reserva deste guichê expirou. Selecione novamente.';
+                            return;
+                        }
+                        if (!resposta.ok) {
+                            return;
+                        }
+                        const dados = await resposta.json();
+                        if (this.guicheId === guicheConsultado && !this.ocupado) {
+                            this.dadosGuiche = dados;
+                        }
+                    } catch {
+                    }
+                },
+                async reservarGuiche() {
+                    this.erro = '';
+                    this.aviso = '';
+                    this.dadosGuiche = null;
+                    this.ocupado = true;
+                    try {
+                        const dados = new URLSearchParams();
+                        dados.append('id', this.guicheId);
+                        dados.append('abaId', this.abaId);
+                        const resposta = await fetch('api/guiches', {
+                            method: 'POST',
+                            body: dados
+                        });
+                        const resultado = await resposta.json();
+                        if (!resposta.ok) {
+                            this.guicheId = '';
+                            this.erro = resultado.erro || 'Não foi possível reservar o guichê.';
+                            await this.atualizarListaGuiches();
+                            return;
+                        }
+                        await this.consultarGuiche();
+                        await this.atualizarListaGuiches();
+                    } catch {
+                        this.guicheId = '';
+                        this.erro = 'Não foi possível abrir a fila do guichê.';
+                    } finally {
+                        this.ocupado = false;
+                    }
+                },
+                async consultarGuiche() {
+                    const url = 'api/guiches?id=' + this.guicheId + '&abaId=' + encodeURIComponent(this.abaId);
+                    const resposta = await fetch(url, { cache: 'no-store' });
+                    if (!resposta.ok) {
+                        throw new Error('Não foi possível carregar a fila.');
+                    }
+                    this.dadosGuiche = await resposta.json();
+                },
+                async executarAcao(acao) {
+                    this.erro = '';
+                    this.aviso = '';
+                    this.ocupado = true;
+                    try {
+                        const dados = new URLSearchParams();
+                        dados.append('acao', acao);
+                        dados.append('guicheId', this.guicheId);
+                        dados.append('abaId', this.abaId);
+                        if (acao !== 'chamar') {
+                            dados.append('senhaId', this.dadosGuiche.senhaAtiva.id);
+                        }
+                        const resposta = await fetch('api/senhas', {
+                            method: 'POST',
+                            body: dados
+                        });
+                        const resultado = await resposta.json();
+                        if (!resposta.ok) {
+                            if (resposta.status === 403) {
+                                this.guicheId = '';
+                                this.dadosGuiche = null;
+                            }
+                            this.erro = resultado.erro || 'Não foi possível executar a ação.';
+                            return;
+                        }
+                        this.dadosGuiche = null;
+                        await this.consultarGuiche();
+                        this.aviso = resultado.mensagem || '';
+                    } catch {
+                        this.erro = 'Não foi possível concluir a comunicação com o servidor. Se a fila sumir, atualize a página e selecione o guichê novamente.';
+                    } finally {
+                        this.ocupado = false;
+                    }
+                },
+                liberarAoFecharAba() {
+                    if (!this.guicheId) {
+                        return;
+                    }
+                    const dados = new URLSearchParams();
+                    dados.append('acao', 'liberar');
+                    dados.append('id', this.guicheId);
+                    dados.append('abaId', this.abaId);
+                    fetch('api/guiches', {
+                        method: 'POST',
+                        body: dados,
+                        keepalive: true
+                    }).catch(() => {});
+                }
+            },
+            async mounted() {
+                window.addEventListener('pagehide', this.liberarAoFecharAba);
+                try {
+                    const resposta = await fetch('api/guiches?abaId=' + encodeURIComponent(this.abaId), { cache: 'no-store' });
+                    if (!resposta.ok) {
+                        throw new Error('Falha na consulta dos guichês.');
+                    }
+                    this.guiches = await resposta.json();
+                } catch {
+                    this.erro = 'Não foi possível carregar os guichês.';
+                }
+                this.temporizadorFila = setInterval(async () => {
+                    await this.atualizarFilaAutomaticamente();
+                }, 2000);
+                this.temporizadorRelogio = setInterval(() => {
+                    this.agoraMs = Date.now();
+                }, 1000);
+            },
+            unmounted() {
+                window.removeEventListener('pagehide', this.liberarAoFecharAba);
+                clearInterval(this.temporizadorFila);
+                clearInterval(this.temporizadorRelogio);
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>

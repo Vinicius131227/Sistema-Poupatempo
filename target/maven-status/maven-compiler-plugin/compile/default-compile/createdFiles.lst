@@ -1,7 +1,9 @@
+service\ReservaGuiche$LimpadorSessao.class
 database\GuicheDao.class
 model\Senha.class
 controller\SenhaServlet.class
 controller\GuicheServlet.class
+service\ReservaGuiche$RegistroReserva.class
 dto\SenhaDTO.class
 controller\PainelServlet.class
 model\Servico.class
@@ -10,6 +12,6 @@ model\Guiche.class
 dto\PainelDTO.class
 controller\ServicoServlet.class
 service\AtendimentoService.class
-TesteBackEnd.class
+service\ReservaGuiche.class
 database\ConnectionFactory.class
 database\ServicoDao.class

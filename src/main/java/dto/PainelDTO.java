@@ -3,8 +3,12 @@ package dto;
 import java.util.List;
 
 public class PainelDTO {
+
     private SenhaDTO senhaAtual;
     private List<SenhaDTO> ultimasChamadas;
+
+    public PainelDTO() {
+    }
 
     public PainelDTO(SenhaDTO senhaAtual, List<SenhaDTO> ultimasChamadas) {
         this.senhaAtual = senhaAtual;

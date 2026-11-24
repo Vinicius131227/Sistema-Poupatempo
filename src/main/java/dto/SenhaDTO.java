@@ -1,6 +1,7 @@
 package dto;
 
 public class SenhaDTO {
+
     private int id;
     private String codigo;
     private String servicoNome;
@@ -11,9 +12,9 @@ public class SenhaDTO {
     private int pessoasFrente;
     private String dtEmissao;
     private String dtChamada;
-
-    public SenhaDTO() {
-    }
+    private long dtEmissaoEpochMs;
+    private long tempoEsperaSegundos;
+    private boolean prioridadePorTempo;
 
     public int getId() {
         return id;
@@ -93,5 +94,29 @@ public class SenhaDTO {
 
     public void setDtChamada(String dtChamada) {
         this.dtChamada = dtChamada;
+    }
+
+    public long getDtEmissaoEpochMs() {
+        return dtEmissaoEpochMs;
+    }
+
+    public void setDtEmissaoEpochMs(long dtEmissaoEpochMs) {
+        this.dtEmissaoEpochMs = dtEmissaoEpochMs;
+    }
+
+    public long getTempoEsperaSegundos() {
+        return tempoEsperaSegundos;
+    }
+
+    public void setTempoEsperaSegundos(long tempoEsperaSegundos) {
+        this.tempoEsperaSegundos = tempoEsperaSegundos;
+    }
+
+    public boolean isPrioridadePorTempo() {
+        return prioridadePorTempo;
+    }
+
+    public void setPrioridadePorTempo(boolean prioridadePorTempo) {
+        this.prioridadePorTempo = prioridadePorTempo;
     }
 }
