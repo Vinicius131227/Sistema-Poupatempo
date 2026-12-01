@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>Totem | Sistema Poupatempo</title>
+    <link rel="stylesheet" href="estilo.css">
+
+    <!-- Carrega o Vue 3 para usarmos as diretivas e o objeto Vue no JavaScript. -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+</head>
+<body>
+    <!-- O Vue controla o conteúdo dentro deste elemento. -->
+    <main id="app">
+        <h1>Retire sua senha</h1>
+
+        <!-- O "for" do label liga o rótulo ao select de id "servico". -->
+        <label for="servico">Qual serviço você precisa?</label>
+
+        <!-- O v-model guarda em servicoId o valor da opção selecionada. -->
+        <select id="servico" v-model="servicoId">
+            <!-- Opção inicial com valor vazio. O disabled impede que seja escolhida. -->
+            <option disabled value="">Selecione um serviço</option>
+
+            <!--
+                O v-for cria uma opção para cada item da lista servicos.
+                :key identifica cada opção para o Vue.
+                :value define o valor selecionado, que é o ID do serviço.
+                {{ servico.nome }} exibe o nome que a pessoa vê no menu.
+            -->
+            <option v-for="servico in servicos"
+                    :key="servico.id"
+                    :value="servico.id">
+                {{ servico.nome }}
+            </option>
+        </select>
+
+        <!-- O checkbox guarda true quando marcado e false quando desmarcado. -->
+        <p>
+            <label>
+                <input type="checkbox" v-model="prioritaria">
+                Tenho direito a atendimento prioritário
+            </label>
+        </p>
+
+        <!-- O clique chama o método emitirSenha. O botão fica desativado sem serviço. -->
+        <button type="button" @click="emitirSenha" :disabled="!servicoId || emitindo">
+            Emitir senha
+        </button>
+
+        <!-- O comprovante aparece quando o servidor devolve a senha emitida. -->
+        <section v-if="senha">
+            <h2>Sua senha é {{ senha.codigo }}</h2>
+            <p>Serviço: {{ senha.servicoNome }}</p>
+            <p>Atendimento: {{ senha.prioritaria ? 'Prioritário' : 'Normal' }}</p>
+            <p>Pessoas à frente: {{ senha.pessoasFrente }}</p>
+        </section>
+
+        <!-- O v-if só exibe o parágrafo quando existe uma mensagem de erro. -->
+        <p v-if="erro" role="alert">{{ erro }}</p>
+    </main>
+
+    <script>
+        Vue.createApp({
+            data() {
+                return {
+                    // Começa vazia e recebe os serviços que vierem do servidor.
+                    servicos: [],
+
+                    // Começa vazio porque ainda não foi escolhido um serviço.
+                    servicoId: '',
+                    prioritaria: false, // A caixa começa desmarcada.
+                    senha: null,       // O comprovante começa vazio.
+                    emitindo: false,   // Controla o botão enquanto a requisição está em andamento.
+
+                    // Guarda a mensagem exibida se a consulta falhar.
+                    erro: ''
+                };
+            },
+
+            methods: {
+                async emitirSenha() {
+                    this.erro = '';
+                    this.senha = null;
+                    this.emitindo = true;
+
+                    try {
+                        // Monta os três parâmetros que a Servlet espera receber.
+                        const dados = new URLSearchParams();
+                        dados.append('acao', 'emitir');
+                        dados.append('servicoId', this.servicoId);
+                        dados.append('prioritaria', this.prioritaria);
+
+                        // O POST pede ao Java para criar e salvar uma senha.
+                        const resposta = await fetch('api/senhas', {
+                            method: 'POST',
+                            body: dados
+                        });
+
+                        const resultado = await resposta.json();
+
+                        if (resposta.ok) {
+                            // Ao preencher senha, o Vue mostra o comprovante.
+                            this.senha = resultado;
+                        } else {
+                            this.erro = resultado.erro || 'Não foi possível emitir a senha.';
+                        }
+                    } catch {
+                        this.erro = 'Não foi possível comunicar com o servidor.';
+                    } finally {
+                        // Libera o botão depois da resposta ou de um erro.
+                        this.emitindo = false;
+                    }
+                }
+            },
+
+            // O Vue executa mounted() assim que monta a tela.
+            async mounted() {
+                try {
+                    // Faz uma requisição GET à Servlet de serviços.
+                    // O endereço relativo aponta para /poupatempo/api/servicos.
+                    const resposta = await fetch('api/servicos');
+
+                    // Verifica se o servidor respondeu com sucesso.
+                    if (!resposta.ok) {
+                        throw new Error('Falha na consulta');
+                    }
+
+                    // Lê o JSON e guarda a lista em servicos.
+                    // Quando a lista muda, o Vue atualiza as opções do menu.
+                    this.servicos = await resposta.json();
+                } catch {
+                    // Ao preencher erro, o parágrafo com v-if aparece na tela.
+                    this.erro = 'Não foi possível carregar os serviços.';
+                }
+            }
+
+        // Liga a aplicação Vue ao <main id="app">.
+        }).mount('#app');
+    </script>
+</body>
+</html>

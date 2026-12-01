@@ -31,12 +31,28 @@ public class SenhaDao {
         return 0;
     }
 
+    public boolean possuiChamadaHoje(int guicheId) throws SQLException {
+    // Verifica se o guichê já chamou alguma senha da fila de hoje.
+    String sql = "SELECT 1 FROM senha WHERE guiche_id = ? " +
+                 "AND DATE(dt_emissao) = CURRENT_DATE " +
+                 "AND DATE(dt_chamada) = CURRENT_DATE LIMIT 1";
+
+    try (Connection conn = ConnectionFactory.getConnection();
+         PreparedStatement stmt = conn.prepareStatement(sql)) {
+        stmt.setInt(1, guicheId);
+
+        try (ResultSet rs = stmt.executeQuery()) {
+            return rs.next();
+        }
+    }
+}
+
     public int contarAguardandoAFrente(int servicoId, boolean prioritaria) throws SQLException {
         String sql;
         if (prioritaria) {
-            sql = "SELECT COUNT(*) FROM senha WHERE servico_id = ? AND status = 'AGUARDANDO' AND prioritaria = TRUE";
+            sql = "SELECT COUNT(*) FROM senha WHERE servico_id = ? AND status = 'AGUARDANDO' AND prioritaria = TRUE AND DATE(dt_emissao) = CURRENT_DATE";
         } else {
-            sql = "SELECT COUNT(*) FROM senha WHERE servico_id = ? AND status = 'AGUARDANDO'";
+            sql = "SELECT COUNT(*) FROM senha WHERE servico_id = ? AND status = 'AGUARDANDO' AND DATE(dt_emissao) = CURRENT_DATE";
         }
 
         try (Connection conn = ConnectionFactory.getConnection();
@@ -79,6 +95,7 @@ public class SenhaDao {
                      "INNER JOIN servico srv ON s.servico_id = srv.id " +
                      "INNER JOIN guiche_servico gs ON gs.servico_id = s.servico_id " +
                      "WHERE gs.guiche_id = ? AND s.status = 'AGUARDANDO' " +
+                     "AND DATE(s.dt_emissao) = CURRENT_DATE " +
                      "ORDER BY s.prioritaria DESC, s.dt_emissao ASC, s.id ASC";
 
         try (Connection conn = ConnectionFactory.getConnection();
@@ -129,13 +146,16 @@ public class SenhaDao {
 
     public void rechamar(int senhaId) throws SQLException {
         String sql = "UPDATE senha SET rechamadas = rechamadas + 1, dt_chamada = NOW() " +
-                     "WHERE id = ? AND status = 'CHAMADA'";
+                     "WHERE id = ? AND status = 'CHAMADA' AND rechamadas < 2";
 
         try (Connection conn = ConnectionFactory.getConnection();
              PreparedStatement stmt = conn.prepareStatement(sql)) {
 
             stmt.setInt(1, senhaId);
-            stmt.executeUpdate();
+            // Se nenhuma linha mudou, o banco recusou a rechamada.
+            if (stmt.executeUpdate() == 0) {
+            throw new SQLException("A senha não está chamada ou já atingiu o limite de duas rechamadas.");
+}
         }
     }
 

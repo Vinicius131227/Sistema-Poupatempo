@@ -11,11 +11,14 @@ import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import service.AtendimentoService;
+import database.SenhaDao;
+import service.ReservaGuiche;
 
 @WebServlet("/api/senhas")
 public class SenhaServlet extends HttpServlet {
 
     private final AtendimentoService service = new AtendimentoService();
+    private final SenhaDao senhaDao = new SenhaDao();
     private final Gson gson = new Gson();
 
     @Override
@@ -24,6 +27,31 @@ public class SenhaServlet extends HttpServlet {
         String acao = req.getParameter("acao");
 
         try {
+            // As ações do atendente exigem uma reserva na sessão atual.
+            if ("chamar".equals(acao) || "rechamar".equals(acao)
+                    || "iniciar".equals(acao) || "finalizar".equals(acao)
+                    || "ausente".equals(acao)) {
+
+                int guicheReservado = Integer.parseInt(req.getParameter("guicheId"));
+
+                if (!ReservaGuiche.pertenceASessao(req.getSession(false), guicheReservado)) {
+                    resp.setStatus(403);
+                    resp.getWriter().write("{\"erro\":\"Selecione o guichê novamente para continuar.\"}");
+                    return;
+                }
+
+                // Só a senha ativa do guichê reservado pode receber essas ações.
+                if (!"chamar".equals(acao)) {
+                    int senhaId = Integer.parseInt(req.getParameter("senhaId"));
+                    SenhaDTO senhaAtiva = senhaDao.buscarAtivaDoGuiche(guicheReservado);
+
+                    if (senhaAtiva == null || senhaAtiva.getId() != senhaId) {
+                        resp.setStatus(409);
+                        resp.getWriter().write("{\"erro\":\"A senha deixou de estar ativa neste guichê.\"}");
+                        return;
+                    }
+                }
+            }
             if ("emitir".equals(acao)) {
                 int servicoId = Integer.parseInt(req.getParameter("servicoId"));
                 boolean prioritaria = Boolean.parseBoolean(req.getParameter("prioritaria"));

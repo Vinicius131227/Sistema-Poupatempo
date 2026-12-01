@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>Painel | Sistema Poupatempo</title>
+    <link rel="stylesheet" href="estilo.css">
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+</head>
+<body>
+    <main id="app">
+        <h1>Painel de chamadas</h1>
+
+        <!-- O primeiro clique permite que o navegador reproduza o aviso sonoro. -->
+        <audio ref="avisoSonoro" src="aviso.wav" preload="auto"></audio>
+        <button type="button" @click="tocarAviso">
+            Testar som
+        </button>
+
+        <!-- O Vue mostra a última chamada assim que ela chega do Java. -->
+        <section v-if="senhaAtual"
+         class="chamada-atual"
+         :class="{ 'nova-chamada': destacarChamada }">
+            <h2>Senha chamada: {{ senhaAtual.codigo }}</h2>
+            <p>Dirija-se ao guichê {{ senhaAtual.guicheNumero }}.</p>
+        </section>
+        <p v-else-if="!erro">Aguardando a primeira chamada.</p>
+
+        <h2>Últimas chamadas</h2>
+        <ul v-if="ultimasChamadas.length">
+            <li v-for="senha in ultimasChamadas" :key="senha.id">
+                {{ senha.codigo }} — Guichê {{ senha.guicheNumero }}
+            </li>
+        </ul>
+        <p v-else-if="!erro">Nenhuma chamada anterior.</p>
+
+        <p v-if="erro" role="alert">{{ erro }}</p>
+    </main>
+
+    <script>
+        Vue.createApp({
+            data() {
+                return {
+                    senhaAtual: null,
+                    destacarChamada: false,
+                    ultimaChamadaVista: '',
+                    tempoDestaque: null,
+                    ultimasChamadas: [],
+                    erro: '',
+                    consultando: false,
+                    temporizador: null
+                };
+            },
+
+            methods: {
+                async tocarAviso() {
+                const audio = this.$refs.avisoSonoro;
+                audio.currentTime = 0;
+
+                try {
+                    await audio.play();
+                } catch {
+                    // Se o navegador bloquear o som, o destaque visual continua funcionando.
+                }
+            },
+                async carregarPainel() {
+                    // Evita iniciar outra consulta enquanto a anterior está em andamento.
+                    if (this.consultando) {
+                        return;
+                    }
+
+                    this.consultando = true;
+
+                    try {
+                        const resposta = await fetch('api/painel', { cache: 'no-store' });
+
+                        if (!resposta.ok) {
+                            throw new Error('Falha na consulta do painel.');
+                        }
+
+                        // Estes são os nomes dos campos devolvidos pelo Java.
+                        const dados = await resposta.json();
+                        // Compara o ID e o horário para reconhecer uma chamada nova.
+                        if (dados.senhaAtual) {
+                            const chamada = dados.senhaAtual.id + '-' + dados.senhaAtual.dtChamada;
+
+                            // A primeira consulta exibe a chamada que já estava no painel.
+                            // O destaque começa nas mudanças detectadas depois disso.
+                            if (this.ultimaChamadaVista !== '' && chamada !== this.ultimaChamadaVista) {
+                                this.destacarChamada = true;
+                                this.tocarAviso();
+                                clearTimeout(this.tempoDestaque);
+
+                                this.tempoDestaque = setTimeout(() => {
+                                    this.destacarChamada = false;
+                                }, 3000);
+                            }
+
+                            this.ultimaChamadaVista = chamada;
+                        } else {
+                            // Permite destacar a primeira chamada se o painel abriu com a fila vazia.
+                            this.ultimaChamadaVista = 'sem-chamada';
+                        }
+                        this.senhaAtual = dados.senhaAtual || null;
+                        this.ultimasChamadas = dados.ultimasChamadas;
+                        this.erro = '';
+                    } catch {
+                        this.erro = 'Não foi possível atualizar o painel. Tentando novamente…';
+                    } finally {
+                        this.consultando = false;
+                    }
+                }
+            },
+
+            mounted() {
+                // Consulta ao abrir a página e repete a cada dois segundos.
+                this.carregarPainel();
+                this.temporizador = setInterval(() => this.carregarPainel(), 2000);
+            },
+
+            unmounted() {
+                clearInterval(this.temporizador);
+                clearTimeout(this.tempoDestaque);
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>

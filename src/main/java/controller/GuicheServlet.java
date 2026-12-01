@@ -14,6 +14,7 @@ import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import model.Guiche;
+import service.ReservaGuiche;
 
 @WebServlet("/api/guiches")
 public class GuicheServlet extends HttpServlet {
@@ -22,6 +23,36 @@ public class GuicheServlet extends HttpServlet {
     private final SenhaDao senhaDao = new SenhaDao();
     private final Gson gson = new Gson();
 
+    @Override
+    protected void doPost(HttpServletRequest req, HttpServletResponse resp)
+            throws IOException {
+        resp.setContentType("application/json; charset=UTF-8");
+
+        try {
+            int guicheId = Integer.parseInt(req.getParameter("id"));
+
+            if (guicheDao.buscarPorId(guicheId) == null) {
+                resp.setStatus(404);
+                resp.getWriter().write("{\"erro\":\"Guichê não encontrado.\"}");
+                return;
+            }
+
+            // A sessão identifica quem está usando o guichê.
+            if (!ReservaGuiche.reservar(req.getSession(), guicheId)) {
+                resp.setStatus(409);
+                resp.getWriter().write("{\"erro\":\"Este guichê já está em uso por outro atendente.\"}");
+                return;
+            }
+
+            resp.getWriter().write("{\"reservado\":true}");
+        } catch (NumberFormatException e) {
+            resp.setStatus(400);
+            resp.getWriter().write("{\"erro\":\"Selecione um guichê válido.\"}");
+        } catch (java.sql.SQLException e) {
+            resp.setStatus(500);
+            resp.getWriter().write("{\"erro\":\"Não foi possível consultar o guichê.\"}");
+        }
+    }
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
         resp.setContentType("application/json; charset=UTF-8");

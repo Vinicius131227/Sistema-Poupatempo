@@ -27,7 +27,22 @@ public class AtendimentoService {
         String tipo = prioritaria ? "P" : "N";
         String codigo = String.format("%s-%s-%03d", tipo, servico.getSigla(), sequencia);
 
-        int pessoasFrente = senhaDao.contarAguardandoAFrente(servicoId, prioritaria);
+        // A consulta com true conta as prioritárias do mesmo serviço aguardando hoje.
+        int prioritariasNaFila = senhaDao.contarAguardandoAFrente(servicoId, true);
+        int pessoasFrente = prioritariasNaFila;
+
+        if (!prioritaria) {
+            // A consulta com false conta todas as senhas aguardando hoje.
+            int totalNaFila = senhaDao.contarAguardandoAFrente(servicoId, false);
+            int normaisNaFila = totalNaFila - prioritariasNaFila;
+
+            // Cabem até duas prioritárias antes de cada normal que já está na fila
+            // e até duas antes da nova senha normal.
+            int prioritariasQuePodemPassar = Math.min(
+                prioritariasNaFila, 2 * (normaisNaFila + 1)
+            );
+            pessoasFrente = normaisNaFila + prioritariasQuePodemPassar;
+        }
 
         Senha novaSenha = new Senha();
         novaSenha.setCodigo(codigo);
@@ -47,7 +62,14 @@ public class AtendimentoService {
         return dto;
     }
 
-    public SenhaDTO chamarProximaSenha(int guicheId) throws Exception {
+        public SenhaDTO chamarProximaSenha(int guicheId) throws Exception {
+            // Todos os pedidos de chamada neste Tomcat usam a mesma trava.
+            synchronized (AtendimentoService.class) {
+                return selecionarEChamarSenha(guicheId);
+            }
+        }
+
+        private SenhaDTO selecionarEChamarSenha(int guicheId) throws Exception {
         Guiche guiche = guicheDao.buscarPorId(guicheId);
         if (guiche == null) {
             throw new Exception("Guichê não encontrado.");
@@ -76,6 +98,10 @@ public class AtendimentoService {
 
         SenhaDTO escolhida;
         int contador = guiche.getContadorPrioridadeConsecutiva();
+        // Na primeira chamada do dia, começa uma nova sequência.
+        if (!senhaDao.possuiChamadaHoje(guicheId)) {
+            contador = 0;
+        }
 
         // Regra de proporção: até 2 prioritárias seguidas para 1 normal
         if (contador < 2 && primeiraPrioritaria != null) {
