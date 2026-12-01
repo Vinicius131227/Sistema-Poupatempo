@@ -1,0 +1,67 @@
+/* Aparência comum às três telas. */
+body {
+    margin: 0;
+    padding: 24px;
+    font-family: Arial, sans-serif;
+    background-color: #eef3f8;
+    color: #18324a;
+}
+
+main {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 24px;
+    background-color: white;
+    border-radius: 12px;
+}
+
+h1 {
+    margin-top: 0;
+}
+
+label {
+    display: inline-block;
+    margin-right: 8px;
+}
+
+select,
+button {
+    font-size: 16px;
+    padding: 10px 14px;
+    border-radius: 6px;
+}
+
+button {
+    border: 0;
+    background-color: #184b7a;
+    color: white;
+    cursor: pointer;
+}
+
+button:disabled {
+    background-color: #d6dce2;
+    color: #485766;
+    cursor: default;
+}
+
+li {
+    margin-bottom: 8px;
+}
+
+/* Aplicado só ao bloco da senha atual no painel público. */
+.chamada-atual {
+    padding: 20px;
+    border-radius: 8px;
+    background-color: #184b7a;
+    color: white;
+}
+
+.chamada-atual h2 {
+    margin: 0;
+    font-size: 2rem;
+}
+
+.chamada-atual.nova-chamada {
+    background-color: #ffd166;
+    color: #18324a;
+}

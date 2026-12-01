@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>Atendente | Sistema Poupatempo</title>
+    <link rel="stylesheet" href="estilo.css">
+
+    <!-- Carrega o Vue para controlar a tela. -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+</head>
+<body>
+    <main id="app">
+        <h1>Atendimento</h1>
+
+        <label for="guiche">Escolha um guichê</label>
+
+        <!-- Guarda o ID escolhido e consulta a fila quando o guichê muda. -->
+        <select id="guiche"
+                v-model="guicheId"
+                @change="reservarGuiche"
+                :disabled="ocupado">
+            <option disabled value="">Selecione um guichê</option>
+            <option v-for="guiche in guiches"
+                    :key="guiche.id"
+                    :value="guiche.id">
+                Guichê {{ guiche.numero }}
+            </option>
+        </select>
+
+        <section v-if="dadosGuiche">
+            <!-- Só permite chamar se houver fila e nenhuma senha ativa. -->
+            <p>
+                <button type="button"
+                        @click="executarAcao('chamar')"
+                        :disabled="ocupado || dadosGuiche.senhaAtiva || dadosGuiche.fila.length === 0">
+                    Chamar próxima senha
+                </button>
+            </p>
+
+            <div v-if="dadosGuiche.senhaAtiva">
+                <h2>Senha atual: {{ dadosGuiche.senhaAtiva.codigo }}</h2>
+                <p>Situação: {{ dadosGuiche.senhaAtiva.status }}</p>
+
+                <!-- Quando a senha é chamada, a pessoa pode comparecer ou faltar. -->
+                <div v-if="dadosGuiche.senhaAtiva.status === 'CHAMADA'">
+                    <button type="button"
+                            @click="executarAcao('iniciar')"
+                            :disabled="ocupado">
+                        Iniciar atendimento
+                    </button>
+                    <!-- Reaproveita o método que envia as ações à Servlet de senhas. -->
+                    <button type="button"
+                            @click="executarAcao('rechamar')"
+                            :disabled="ocupado || dadosGuiche.senhaAtiva.rechamadas >= 2">
+                        Rechamar senha
+                    </button>
+                    <p>Rechamadas: {{ dadosGuiche.senhaAtiva.rechamadas }} de 2</p>
+
+                    <button type="button"
+                            @click="executarAcao('ausente')"
+                            :disabled="ocupado">
+                        Marcar ausência
+                    </button>
+                </div>
+
+                <!-- A finalização fica disponível após iniciar o atendimento. -->
+                <button v-if="dadosGuiche.senhaAtiva.status === 'EM ATENDIMENTO'"
+                        type="button"
+                        @click="executarAcao('finalizar')"
+                        :disabled="ocupado">
+                    Finalizar atendimento
+                </button>
+            </div>
+
+            <h2>Fila de espera</h2>
+            <p v-if="dadosGuiche.fila.length === 0">Nenhuma senha na fila.</p>
+
+            <ul v-else>
+                <li v-for="senha in dadosGuiche.fila" :key="senha.id">
+                    {{ senha.codigo }} — {{ senha.servicoNome }}
+                </li>
+            </ul>
+        </section>
+
+        <p v-if="aviso">{{ aviso }}</p>
+        <p v-if="erro" role="alert">{{ erro }}</p>
+    </main>
+
+    <script>
+        Vue.createApp({
+            data() {
+                return {
+                    guiches: [],       // Opções do menu.
+                    guicheId: '',      // ID do guichê selecionado.
+                    dadosGuiche: null, // Fila e senha ativa recebidas do Java.
+                    ocupado: false,    // Desativa os controles durante uma requisição.
+                    aviso: '',
+                    temporizadorFila: null,
+                    erro: ''
+                };
+            },
+
+            methods: {
+                // Atualiza a fila em segundo plano quando há um guichê selecionado.
+                async atualizarFilaAutomaticamente() {
+                    if (!this.guicheId || this.ocupado) {
+                        return;
+                    }
+
+                    const guicheConsultado = this.guicheId;
+
+                    try {
+                        const resposta = await fetch('api/guiches?id=' + guicheConsultado);
+
+                        if (!resposta.ok) {
+                            return;
+                        }
+
+                        const dados = await resposta.json();
+
+                        // Se o guichê mudou ou uma ação começou, descarta esta resposta.
+                        if (this.guicheId === guicheConsultado && !this.ocupado) {
+                            this.dadosGuiche = dados;
+                        }
+                    } catch {
+                        // Mantém a fila visível e tenta novamente no próximo intervalo.
+                    }
+                },
+                async reservarGuiche() {
+                    this.erro = '';
+                    this.aviso = '';
+                    this.dadosGuiche = null;
+                    this.ocupado = true;
+
+                    try {
+                        const dados = new URLSearchParams();
+                        dados.append('id', this.guicheId);
+
+                        const resposta = await fetch('api/guiches', {
+                            method: 'POST',
+                            body: dados
+                        });
+                        const resultado = await resposta.json();
+
+                        if (!resposta.ok) {
+                            this.guicheId = '';
+                            this.erro = resultado.erro || 'Não foi possível reservar o guichê.';
+                            return;
+                        }
+
+                        // Só consulta a fila depois que o servidor confirma a reserva.
+                        await this.consultarGuiche();
+                    } catch {
+                        this.guicheId = '';
+                        this.erro = 'Não foi possível abrir a fila do guichê.';
+                    } finally {
+                        this.ocupado = false;
+                    }
+                },
+                // Consulta os dados do guichê. É usada na seleção e após cada ação.
+                async consultarGuiche() {
+                    const resposta = await fetch('api/guiches?id=' + this.guicheId);
+
+                    if (!resposta.ok) {
+                        throw new Error('Não foi possível carregar a fila.');
+                    }
+
+                    this.dadosGuiche = await resposta.json();
+                },
+
+                // Limpa os dados do guichê anterior antes de carregar o novo.
+                async carregarFila() {
+                    this.erro = '';
+                    this.aviso = '';
+                    this.dadosGuiche = null;
+                    this.ocupado = true;
+
+                    try {
+                        await this.consultarGuiche();
+                    } catch {
+                        this.erro = 'Não foi possível carregar a fila.';
+                    } finally {
+                        this.ocupado = false;
+                    }
+                },
+
+                // Os quatro botões usam a mesma Servlet e enviam ações diferentes.
+                async executarAcao(acao) {
+                    this.erro = '';
+                    this.aviso = '';
+                    this.ocupado = true;
+
+                    try {
+                        const dados = new URLSearchParams();
+                        dados.append('acao', acao);
+                        dados.append('guicheId', this.guicheId);
+
+                        // Ao chamar, o Java escolhe a senha. As outras ações
+                        // precisam do ID da senha que já está ativa.
+                        if (acao !== 'chamar') {
+                            dados.append('senhaId', this.dadosGuiche.senhaAtiva.id);
+                        }
+
+                        const resposta = await fetch('api/senhas', {
+                            method: 'POST',
+                            body: dados
+                        });
+
+                        const resultado = await resposta.json();
+
+                        if (!resposta.ok) {
+                            if (resposta.status === 403) {
+                                // A sessão perdeu a reserva. Limpa o guichê e esconde a fila antiga.
+                                this.guicheId = '';
+                                this.dadosGuiche = null;
+                            }
+
+                            this.erro = resultado.erro || 'Não foi possível executar a ação.';
+                            return;
+                        }
+
+                        // Busca a fila e a situação atualizadas sem recarregar a página.
+                        this.dadosGuiche = null;
+                        await this.consultarGuiche();
+                        this.aviso = resultado.mensagem || '';
+                    } catch {
+                        this.erro = 'Não foi possível concluir a comunicação com o servidor. Se a fila sumir, atualize a página e selecione o guichê novamente.';
+                    } finally {
+                        this.ocupado = false;
+                    }
+                }
+            },
+
+            // Busca os guichês quando a tela abre.
+            async mounted() {
+                try {
+                    const resposta = await fetch('api/guiches');
+
+                    if (!resposta.ok) {
+                        throw new Error('Falha na consulta dos guichês.');
+                    }
+
+                    this.guiches = await resposta.json();
+                } catch {
+                    this.erro = 'Não foi possível carregar os guichês.';
+                }
+                this.temporizadorFila = setInterval(async () => {
+                    await this.atualizarFilaAutomaticamente();
+                }, 2000);
+            },
+            unmounted() {
+                clearInterval(this.temporizadorFila);
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>
